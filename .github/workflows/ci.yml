@@ -2,9 +2,9 @@ name: CI
 
 "on":
   push:
-    branches: [main]
+    branches: [dev, main]
   pull_request:
-    branches: [main]
+    branches: [dev, main]
   workflow_dispatch:
 
 permissions:
@@ -19,7 +19,7 @@ jobs:
   commitlint:
     name: commitlint
     runs-on: ubuntu-24.04
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/dev'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -31,7 +31,19 @@ jobs:
       - name: Install commitlint
         run: npm install -g @commitlint/cli @commitlint/config-conventional
       - name: Run commitlint
-        run: npx commitlint --from=origin/main --to=HEAD --extends @commitlint/config-conventional
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            npx commitlint --from=origin/main --to=HEAD --extends @commitlint/config-conventional
+          elif git rev-parse --verify origin/main >/dev/null 2>&1; then
+            ahead="$(git rev-list --count origin/main..HEAD)"
+            if [ "$ahead" -gt 0 ]; then
+              npx commitlint --from=origin/main --to=HEAD --extends @commitlint/config-conventional
+            else
+              echo "No commits ahead of origin/main; skipping commitlint."
+            fi
+          else
+            npx commitlint --from=HEAD~1 --to=HEAD --extends @commitlint/config-conventional
+          fi
 
   verify:
     name: verify
@@ -78,13 +90,33 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: gitleaks
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
-        with:
-          version: 8.30.1
-        env:
-          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install pinned gitleaks CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          version='8.30.1'
+          archive="$RUNNER_TEMP/gitleaks_${version}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_linux_x64.tar.gz" \
+            --output "$archive"
+          expected='551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
+          actual="$(sha256sum "$archive" | cut -d' ' -f1)"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::gitleaks checksum mismatch: expected $expected, got $actual"
+            exit 1
+          fi
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+          install -m 0755 "$RUNNER_TEMP/gitleaks" /usr/local/bin/gitleaks
+      - name: Scan full history for secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          gitleaks git \
+            --config .gitleaks.toml \
+            --log-opts="--all" \
+            --redact \
+            --no-banner \
+            --exit-code 1
 
       - name: cargo audit
         run: |
