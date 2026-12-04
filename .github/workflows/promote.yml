@@ -153,11 +153,19 @@ jobs:
           if jq -e 'index("approval-required") != null' <<< "$labels" >/dev/null; then
             gh pr edit "$PR_NUMBER" --repo "$GH_REPO" --remove-label approval-required
           fi
-          # Merge with a merge commit so dev stays an ancestor of main; the sync
-          # job then fast-forwards dev back to main after the merge.
-          if ! gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --merge --match-head-commit "$EXPECTED_SHA"; then
-            gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --merge --match-head-commit "$EXPECTED_SHA"
+          # Merge with a squash commit so main stays clean; then trigger sync + release.
+          if ! gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --squash --match-head-commit "$EXPECTED_SHA"; then
+            gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --squash --match-head-commit "$EXPECTED_SHA"
           fi
+          for _ in 1 2 3 4 5 6; do
+            pr_state="$(gh pr view "$PR_NUMBER" --repo "$GH_REPO" --json state --jq .state)"
+            if [ "$pr_state" = "MERGED" ]; then
+              gh workflow run promote.yml --repo "$GH_REPO" --ref main || true
+              gh workflow run release.yml --repo "$GH_REPO" --ref main || true
+              break
+            fi
+            sleep 5
+          done
           echo "Auto-merge enabled/completed for PR #$PR_NUMBER at SHA $EXPECTED_SHA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Block promotion if checks fail
@@ -172,6 +180,7 @@ jobs:
           gh pr edit "$PR_NUMBER" --repo "$GH_REPO" --add-label approval-required
           gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --disable-auto || true
           echo "Promotion blocked: CI checks failed" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
 
   sync:
     if: github.ref == 'refs/heads/main'
@@ -199,6 +208,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote set-url origin https://github-actions[bot]:${{ github.token }}@github.com/${{ github.repository }}.git
           current_main="$(git ls-remote origin refs/heads/main | cut -f1)"
           if [[ "$current_main" != "$EXPECTED_MAIN_SHA" ]]; then
             echo "main advanced to $current_main; skipping stale sync."
@@ -215,6 +225,8 @@ jobs:
             git push origin "$EXPECTED_MAIN_SHA:refs/heads/dev"
             echo "dev fast-forwarded to main $EXPECTED_MAIN_SHA."
           else
-            echo "dev is not an ancestor of main; manual reconciliation required (dev=$dev_sha, main=$EXPECTED_MAIN_SHA)."
-            exit 1
+            git checkout -B dev origin/dev
+            git merge --no-edit -X ours -m "chore(sync): merge main into dev" "$EXPECTED_MAIN_SHA"
+            git push origin dev:refs/heads/dev
+            echo "dev merged main $EXPECTED_MAIN_SHA."
           fi

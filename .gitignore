@@ -11,3 +11,6 @@ target/
 !.env.example
 .DS_Store
 Thumbs.db
+.plan/
+test-results/
+*.log
