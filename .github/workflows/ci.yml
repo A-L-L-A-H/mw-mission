@@ -18,7 +18,7 @@ concurrency:
 jobs:
   commitlint:
     name: commitlint
-    runs-on: [self-hosted, Linux, X64, default]
+    runs-on: [self-hosted, linux, X64, default]
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/dev'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -47,7 +47,7 @@ jobs:
 
   verify:
     name: verify
-    runs-on: [self-hosted, Linux, X64, default]
+    runs-on: [self-hosted, linux, X64, default]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -83,7 +83,7 @@ jobs:
 
   security:
     name: security
-    runs-on: [self-hosted, Linux, X64, default]
+    runs-on: [self-hosted, linux, X64, default]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
