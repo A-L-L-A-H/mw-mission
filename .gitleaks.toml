@@ -8,9 +8,9 @@ useDefault = true
 description = "Non-secret file types and generated output"
 regexTarget = "path"
 paths = [
-  '''(?i)\.(png|jpg|jpeg|gif|bmp|ico|svg|woff|woff2|ttf|eot)$''',
-  '''(?i)^(vendor|node_modules|target|dist|build)/''',
-  '''\.(lock|sum)$''',
+  "(?i)\.(png|jpg|jpeg|gif|bmp|ico|svg|woff|woff2|ttf|eot)$",
+  "(?i)^(vendor|node_modules|target|dist|build)/",
+  "\.(lock|sum)$",
 ]
 
 [[rules]]
