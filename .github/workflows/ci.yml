@@ -16,7 +16,7 @@ permissions:
 jobs:
   rust:
     name: Cargo Check & Test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, default]
     steps:
       - uses: actions/checkout@v4
 
@@ -28,7 +28,7 @@ jobs:
 
   docker:
     name: Docker Build & Push
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, default]
     needs: rust
     steps:
       - uses: actions/checkout@v4
